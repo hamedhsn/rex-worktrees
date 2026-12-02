@@ -89,9 +89,7 @@ function M.setup(opts)
       if not project then
         local ok, pane = pcall(pane_cwd)
         local current = ok and git_in(pane, "rev-parse", "--show-toplevel") or nil
-        if #saved == 0 and current then
-          project = current
-        else
+        do
           local items = {}
           if current then
             items[#items + 1] = { id = current, title = current:match("([^/]+)$"),
