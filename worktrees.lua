@@ -206,41 +206,66 @@ function M.setup(opts)
       if base == "" then error("detached HEAD: check out a branch first", 0) end
       local repo = top:match("([^/]+)$")
 
-      local name = args.name or rex.ui.input{
-        title       = "New worktree from " .. base,
-        placeholder = "feature-name",
-        confirm     = "Create worktree",
-      }
-      if name == nil or name == "" then return end
-
       -- Git keeps branches as files under refs/heads, so "test" can't exist beside
-      -- "test/all-fixes". Catch that, and an existing branch, before touching anything.
+      -- "test/all-fixes". Returns a problem description, or nil and whether the
+      -- branch already exists.
       local function branch_exists(b)
         return git_in(repo_dir, "show-ref", "--verify", "--quiet", "refs/heads/" .. b) ~= nil
       end
-      local reuse = branch_exists(name)
-      if not reuse then
+      local function check(n)
+        if git_in(repo_dir, "check-ref-format", "--branch", n) == nil then
+          return "'" .. n .. "' isn't a valid branch name"
+        end
+        if branch_exists(n) then return nil, true end
         local nested = git_in(repo_dir, "for-each-ref", "--count=1", "--format=%(refname:short)",
-          "refs/heads/" .. name .. "/")
+          "refs/heads/" .. n .. "/")
         if nested and nested ~= "" then
-          error("can't create branch '" .. name .. "': '" .. nested .. "' exists. Pick another name.", 0)
+          return "'" .. n .. "' conflicts with branch '" .. nested .. "'"
         end
         local prefix_part = ""
-        for part in name:gmatch("[^/]+") do
+        for part in n:gmatch("[^/]+") do
           prefix_part = prefix_part == "" and part or (prefix_part .. "/" .. part)
-          if prefix_part ~= name and branch_exists(prefix_part) then
-            error("can't create branch '" .. name .. "': branch '" .. prefix_part .. "' exists. Pick another name.", 0)
+          if prefix_part ~= n and branch_exists(prefix_part) then
+            return "'" .. n .. "' conflicts with branch '" .. prefix_part .. "'"
           end
         end
+        return nil, false
+      end
+
+      -- Ask until the name is usable; a problem re-opens the prompt with the name
+      -- kept, so nothing has to be retyped.
+      local name, reuse, problem = args.name, false, nil
+      if name then
+        problem, reuse = check(name)
+        if problem then error(problem, 0) end
       else
-        local choice = rex.ui.pick{
-          title = "Branch '" .. name .. "' already exists",
-          items = {
-            { id = "use",    title = "Open a worktree on the existing branch", icon = "branch" },
-            { id = "cancel", title = "Cancel",                                   icon = "clock" },
-          },
-        }
-        if choice ~= "use" then return end
+        local typed = ""
+        while true do
+          name = rex.ui.input{
+            title       = problem and ("⚠ " .. problem .. ". Pick another name")
+                                   or ("New worktree from " .. base),
+            placeholder = "feature-name",
+            value       = typed,
+            confirm     = "Create worktree",
+          }
+          if name == nil or name == "" then return end
+          typed = name
+          problem, reuse = check(name)
+          if not problem and reuse then
+            local choice = rex.ui.pick{
+              title = "Branch '" .. name .. "' already exists",
+              items = {
+                { id = "use",  title = "Open a worktree on the existing branch", icon = "branch" },
+                { id = "back", title = "Choose another name",                    icon = "clock" },
+              },
+            }
+            if choice == nil then return end
+            if choice == "use" then break end
+            problem = "'" .. name .. "' already exists"
+          elseif not problem then
+            break
+          end
+        end
       end
 
       -- Which session gets the tab; the current one is listed first.
