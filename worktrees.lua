@@ -331,13 +331,18 @@ function M.setup(opts)
           if problem then error(problem, 0) end
         else
           while true do
-            name = rex.ui.input{
+            local why
+            name, why = rex.ui.input{
               title       = problem and ("⚠ " .. problem .. ". Pick another name")
                                      or ("New worktree from " .. shorten(base, 10)),
               placeholder = "feature-name",
               value       = typed,
               confirm     = "Create worktree",
             }
+            -- Esc is a quiet cancel; anything else (busy, no app…) is worth saying.
+            if name == nil and why ~= nil and why ~= "cancelled" then
+              error("name prompt failed: " .. why, 0)
+            end
             if name == nil or name == "" then return end
             typed = name
             problem, reuse = check(name)
