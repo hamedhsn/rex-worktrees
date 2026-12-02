@@ -315,7 +315,7 @@ function M.setup(opts)
         end
       end
       if not args.name then
-        table.insert(items, 1, { id = "__back__", title = "Back", subtitle = "change the worktree name", icon = "folder" })
+        table.insert(items, 1, { id = "__back__", title = "..", subtitle = "go back to change the worktree name", icon = "folder" })
         table.insert(items, 1, { id = "__skip__", title = "Skip",
           subtitle = "open the tab in the current session (" .. current_label .. ")", icon = "clock" })
       end
