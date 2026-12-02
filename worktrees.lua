@@ -63,6 +63,85 @@ local function has(list, v)
   return false
 end
 
+local function basename(p) return p:match("([^/]+)/*$") or p end
+local function parent_of(dir)
+  if dir == "/" then return nil end
+  local parent = dir:match("^(.*)/[^/]+/*$")
+  return (parent == nil or parent == "") and "/" or parent
+end
+local function is_folder(p)
+  local r = rex.exec({ "test", "-d", p })
+  return r ~= nil and r.ok
+end
+
+-- Folder browser in the palette. Each page lists the folders inside one folder
+-- (Git repos marked). Return on a repo picks it, on any other folder opens it;
+-- ".." goes up, and typing a path jumps there. Returns the repo's top-level
+-- folder, or nil when cancelled.
+local UP, HERE = "__up__", "__here__"
+local function browse_for_repo(start)
+  local dir = start
+  if dir == "" or not is_folder(dir) then dir = "/" end
+  for _ = 1, 200 do -- a typed path can loop; cap it
+    dir = dir:gsub("/+$", "")
+    if dir == "" then dir = "/" end
+
+    local here = git_in(dir, "rev-parse", "--show-toplevel")
+    local rows = {}
+    if here == dir then
+      rows[#rows + 1] = { id = HERE, title = "Add " .. basename(dir), subtitle = dir, icon = "plus" }
+    end
+    if parent_of(dir) then
+      rows[#rows + 1] = { id = UP, title = "..", subtitle = parent_of(dir), icon = "folder" }
+    end
+
+    -- Repos are the folders that hold a .git entry; -print0 keeps odd names safe.
+    local repos = {}
+    local g = rex.exec({ "find", dir, "-mindepth", "2", "-maxdepth", "2", "-name", ".git", "-print0" })
+    if g and g.ok then
+      for hit in g.stdout:gmatch("[^%z]+") do
+        local p = hit:match("^(.*)/%.git$")
+        if p then repos[p] = true end
+      end
+    end
+    local kids = {}
+    local r = rex.exec({ "find", dir, "-mindepth", "1", "-maxdepth", "1", "-type", "d",
+      "-not", "-name", ".*", "-print0" })
+    if r and r.ok then
+      for p in r.stdout:gmatch("[^%z]+") do kids[#kids + 1] = p end
+    end
+    table.sort(kids, function(a, b) return basename(a):lower() < basename(b):lower() end)
+    for _, p in ipairs(kids) do
+      rows[#rows + 1] = { id = p, title = basename(p), icon = repos[p] and "branch" or "folder",
+        subtitle = repos[p] and "git repo" or nil }
+    end
+
+    local picked = rex.ui.pick{
+      title = "Add repo",
+      placeholder = dir .. "/  (type a path to jump)",
+      allow_other = true,
+      items = rows,
+    }
+    if picked == nil then return nil end
+    if type(picked) == "table" then
+      local typed = expand(picked.text or "")
+      if typed == "" then return nil end
+      if not is_folder(typed) then error("not a folder: " .. typed, 0) end
+      local top = git_in(typed, "rev-parse", "--show-toplevel")
+      if top == typed then return top end
+      dir = typed
+    elseif picked == HERE then
+      return dir
+    elseif picked == UP then
+      dir = parent_of(dir)
+    elseif repos[picked] then
+      return picked
+    else
+      dir = picked
+    end
+  end
+end
+
 function M.setup(opts)
   opts = opts or {}
   local keys = {
@@ -104,11 +183,8 @@ function M.setup(opts)
           local picked = rex.ui.pick{ title = "Worktree for which repo?", items = items }
           if picked == nil then return end
           if picked == "__add_repo__" then
-            local typed = rex.ui.input{ title = "Repo path", placeholder = "~/code/my-repo",
-              confirm = "Add repo" }
-            if typed == nil or typed == "" then return end
-            local top, err = git_in(expand(typed), "rev-parse", "--show-toplevel")
-            if top == nil then error("not a git repo: " .. err, 0) end
+            local top = browse_for_repo(expand(opts.roots and opts.roots[1] or HOME))
+            if top == nil then return end
             if not has(saved, top) then
               saved[#saved + 1] = top
               write_repos(repos_file, saved)
