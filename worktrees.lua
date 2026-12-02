@@ -304,22 +304,20 @@ function M.setup(opts)
 
       local function check(n) return branch_problem(repo_dir, n) end
 
-      -- Which sessions can get the tab; the current one is listed first.
+      -- Which session gets the tab: Skip (the default) uses the current one, or pick another.
       local listed = rex.call("session.list", {})
-      local items = {}
+      local items, current_label = {}, "current session"
       for _, s in ipairs(listed and listed.sessions or {}) do
-        local item = { id = s.session_id, title = s.label or s.session_id, icon = "folder" }
         if s.session_id == ctx.session_id then
-          item.subtitle = "current"
-          table.insert(items, 1, item)
+          current_label = s.label or current_label
         else
-          items[#items + 1] = item
+          items[#items + 1] = { id = s.session_id, title = s.label or s.session_id, icon = "folder" }
         end
       end
       if not args.name then
-        -- Skip comes first so it's the default: create the worktree, open no tab.
         table.insert(items, 1, { id = "__back__", title = "..", subtitle = "change the name", icon = "folder" })
-        table.insert(items, 1, { id = "__skip__", title = "Skip", subtitle = "create the worktree without opening a tab", icon = "clock" })
+        table.insert(items, 1, { id = "__skip__", title = "Skip",
+          subtitle = "open the tab in the current session (" .. current_label .. ")", icon = "clock" })
       end
 
       -- Ask for the name, then the session; ".." on the session prompt comes back to
@@ -364,7 +362,7 @@ function M.setup(opts)
         if not args.name then
           session_id = rex.ui.pick{ title = "Open tab in which session?", items = items }
           if session_id == nil then return end
-          if session_id == "__skip__" then session_id = nil end
+          if session_id == "__skip__" then session_id = ctx.session_id end
           if session_id ~= "__back__" then break end
           problem = nil
         else
@@ -413,16 +411,14 @@ function M.setup(opts)
       for _, p in ipairs(saved) do if p ~= top then ordered[#ordered + 1] = p end end
       write_repos(repos_file, ordered)
 
-      if session_id then
-        rex.session.new_window{
-          session_id   = session_id,
-          window_label = name,
-          layout = rex.layout.block{
-            flavor  = "com.superlogical.terminal.shell",
-            options = { cwd = path },
-          },
-        }
-      end
+      rex.session.new_window{
+        session_id   = session_id,
+        window_label = name,
+        layout = rex.layout.block{
+          flavor  = "com.superlogical.terminal.shell",
+          options = { cwd = path },
+        },
+      }
       return { path = path, branch = name, base = base }
     end,
   }
