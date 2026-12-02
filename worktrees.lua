@@ -160,7 +160,7 @@ function M.setup(opts)
   rex.action{
     name  = "new_worktree",
     category = "rex-worktrees",
-    title = "Git: New Worktree…",
+    title = "rex-worktrees: New Worktree…",
     args  = { name = "string?", repo = "string?" },
     run   = function(ctx, args)
       -- Which repo: one from the saved list (repos you've used, newest first), or add one.
@@ -343,7 +343,7 @@ function M.setup(opts)
   rex.action{
     name  = "explore_worktrees",
     category = "rex-worktrees",
-    title = "Git: Explore Worktrees…",
+    title = "rex-worktrees: Explore Worktrees…",
     run   = function(ctx, args)
       -- Worktrees live at <root>/<repo>/<name>.
       local r = rex.exec({ "find", root, "-mindepth", "2", "-maxdepth", "2", "-type", "d", "-print0" })
@@ -392,7 +392,7 @@ function M.setup(opts)
   rex.action{
     name  = "close_tab",
     category = "rex-worktrees",
-    title = "Close Tab (ask to remove worktree)",
+    title = "rex-worktrees: Close Tab (ask to remove worktree)",
     run   = function(ctx, args)
       local window_id = current_window(ctx.block_id)
       if not window_id then error("can't find this tab", 0) end
@@ -405,7 +405,7 @@ function M.setup(opts)
   rex.action{
     name  = "close_pane",
     category = "rex-worktrees",
-    title = "Close Pane (ask to remove worktree)",
+    title = "rex-worktrees: Close Pane (ask to remove worktree)",
     run   = function(ctx, args)
       local window_id, count = current_window(ctx.block_id)
       if window_id and count == 1 then
