@@ -213,6 +213,36 @@ function M.setup(opts)
       }
       if name == nil or name == "" then return end
 
+      -- Git keeps branches as files under refs/heads, so "test" can't exist beside
+      -- "test/all-fixes". Catch that, and an existing branch, before touching anything.
+      local function branch_exists(b)
+        return git_in(repo_dir, "show-ref", "--verify", "--quiet", "refs/heads/" .. b) ~= nil
+      end
+      local reuse = branch_exists(name)
+      if not reuse then
+        local nested = git_in(repo_dir, "for-each-ref", "--count=1", "--format=%(refname:short)",
+          "refs/heads/" .. name .. "/")
+        if nested and nested ~= "" then
+          error("can't create branch '" .. name .. "': '" .. nested .. "' exists. Pick another name.", 0)
+        end
+        local prefix_part = ""
+        for part in name:gmatch("[^/]+") do
+          prefix_part = prefix_part == "" and part or (prefix_part .. "/" .. part)
+          if prefix_part ~= name and branch_exists(prefix_part) then
+            error("can't create branch '" .. name .. "': branch '" .. prefix_part .. "' exists. Pick another name.", 0)
+          end
+        end
+      else
+        local choice = rex.ui.pick{
+          title = "Branch '" .. name .. "' already exists",
+          items = {
+            { id = "use",    title = "Open a worktree on the existing branch", icon = "branch" },
+            { id = "cancel", title = "Cancel",                                   icon = "clock" },
+          },
+        }
+        if choice ~= "use" then return end
+      end
+
       -- Which session gets the tab; the current one is listed first.
       local listed = rex.call("session.list", {})
       local items = {}
@@ -232,7 +262,11 @@ function M.setup(opts)
       end
 
       local path = prefix .. repo .. "/" .. name
-      git("worktree", "add", "-b", name, path, base)
+      if reuse then
+        git("worktree", "add", path, name)
+      else
+        git("worktree", "add", "-b", name, path, base)
+      end
 
       rex.session.new_window{
         session_id   = session_id,
