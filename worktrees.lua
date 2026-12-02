@@ -333,7 +333,7 @@ function M.setup(opts)
           while true do
             name = rex.ui.input{
               title       = problem and ("⚠ " .. problem .. ". Pick another name")
-                                     or ("New worktree from " .. shorten(base, 16)),
+                                     or ("New worktree from " .. shorten(base, 10)),
               placeholder = "feature-name",
               value       = typed,
               confirm     = "Create worktree",
