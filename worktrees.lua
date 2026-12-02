@@ -249,6 +249,7 @@ function M.setup(opts)
   local keys = {
     new       = "ctrl+cmd+n",
     explore   = "ctrl+cmd+e",
+    tag       = "ctrl+cmd+t",
     close_pane = "cmd+w",
   }
   for k, v in pairs(opts.keys or {}) do keys[k] = v end -- false binds nothing
@@ -448,6 +449,53 @@ function M.setup(opts)
     return remove_worktree(top)
   end
 
+  -- Toggle tags on one worktree: pick an existing tag to add or remove it, or make a new
+  -- one. `tags` is the loaded map and is updated and saved. Returns "back" for ".." when
+  -- with_back is set.
+  local function tag_menu(path, tags, with_back)
+    local name, repo = path:match("([^/]+)$"), path:match("([^/]+)/[^/]+$")
+    local current = tags[path] or {}
+    local items = {}
+    if with_back then items[1] = { id = "__back__", title = "..", subtitle = name, icon = "folder" } end
+    for _, tc in ipairs(tag_counts(tags)) do
+      local on = has(current, tc.tag)
+      items[#items + 1] = { id = tc.tag, title = tc.tag, icon = "tag",
+        detail = on and "tagged" or nil, subtitle = on and "select to remove" or "select to add" }
+    end
+    items[#items + 1] = { id = "__new__", title = "New tag…", icon = "plus" }
+    local tag = rex.ui.pick{ title = "Tag " .. repo .. " / " .. name, items = items }
+    if tag == nil then return end
+    if tag == "__back__" then return "back" end
+    if tag == "__new__" then
+      tag = rex.ui.input{ title = "New tag", placeholder = "letters, digits, - _ .", confirm = "Add tag" }
+      if tag == nil or tag == "" then return end
+      if tag:find("[^%w_.%-]") then error("tags can use letters, digits, - _ . only", 0) end
+    end
+    local list, kept = tags[path] or {}, {}
+    if has(list, tag) then
+      for _, t in ipairs(list) do if t ~= tag then kept[#kept + 1] = t end end
+    else
+      kept = list
+      kept[#kept + 1] = tag
+    end
+    tags[path] = #kept > 0 and kept or nil
+    write_tags(tags_file, tags)
+  end
+
+  -- Tag the worktree the focused pane is in.
+  rex.action{
+    name  = "tag_worktree",
+    category = "rex-worktrees",
+    title = "rex-worktrees: Tag This Worktree…",
+    run   = function(ctx, args)
+      local top = git_in(pane_cwd(), "rev-parse", "--show-toplevel")
+      if top == nil or top:sub(1, #prefix) ~= prefix or not top:sub(#prefix + 1):find("^[^/]+/[^/]+$") then
+        error("this pane isn't in a worktree under " .. root, 0)
+      end
+      tag_menu(top, read_tags(tags_file), false)
+    end,
+  }
+
   rex.action{
     name  = "explore_worktrees",
     category = "rex-worktrees",
@@ -522,31 +570,7 @@ function M.setup(opts)
           open_path(path, true)
 
         elseif what == "tag" then
-          local current = tags[path] or {}
-          local items = { { id = "__back__", title = "..", subtitle = name, icon = "folder" } }
-          for _, tc in ipairs(tag_counts(tags)) do
-            local on = has(current, tc.tag)
-            items[#items + 1] = { id = tc.tag, title = tc.tag, icon = "tag",
-              detail = on and "tagged" or nil, subtitle = on and "select to remove" or "select to add" }
-          end
-          items[#items + 1] = { id = "__new__", title = "New tag…", icon = "plus" }
-          local tag = rex.ui.pick{ title = "Tag " .. repo .. " / " .. name, items = items }
-          if tag == nil then return end
-          if tag == "__back__" then return "back" end
-          if tag == "__new__" then
-            tag = rex.ui.input{ title = "New tag", placeholder = "letters, digits, - _ .", confirm = "Add tag" }
-            if tag == nil or tag == "" then return end
-            if tag:find("[^%w_.%-]") then error("tags can use letters, digits, - _ . only", 0) end
-          end
-          local list, kept = tags[path] or {}, {}
-          if has(list, tag) then
-            for _, t in ipairs(list) do if t ~= tag then kept[#kept + 1] = t end end
-          else
-            kept = list
-            kept[#kept + 1] = tag
-          end
-          tags[path] = #kept > 0 and kept or nil
-          write_tags(tags_file, tags)
+          return tag_menu(path, tags, true)
 
         elseif what == "rename" then
           local main = main_repo(path)
@@ -759,6 +783,7 @@ function M.setup(opts)
 
   if keys.new        then rex.bind(keys.new,        "new_worktree") end
   if keys.explore    then rex.bind(keys.explore,    "explore_worktrees") end
+  if keys.tag        then rex.bind(keys.tag,        "tag_worktree")      end
   if keys.close_pane then rex.bind(keys.close_pane, "close_pane")   end -- replaces built-in Close
 end
 

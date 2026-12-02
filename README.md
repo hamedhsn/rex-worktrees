@@ -13,6 +13,8 @@ A [Rex](https://www.superlogical.com/rex) Lua script for Git worktrees.
 - **Tags.** By tag, pick a tag to see its worktrees, then **Open all** (a tab per worktree) or
   **Delete all…** (every member starts ticked; untick what to keep; folders only, branches stay;
   dirty ones ask before a forced removal). Rename keeps tags, delete drops them.
+- **rex-worktrees: Tag This Worktree…** (`⌃⌘T`) tags the worktree the focused pane is in: pick a tag to add or
+  remove it, or make a new one. Errors in a pane outside `~/.rex/worktrees`.
 - **rex-worktrees: Close Pane** (`⌘W`) closes the focused pane. When it's the last pane of a
   worktree tab (so the tab would close), it asks first: remove the folder and close, close and
   keep it, or cancel. A worktree with uncommitted changes asks again before a forced removal. The
@@ -45,6 +47,7 @@ require("worktrees").setup{
   keys = {
     new        = "ctrl+cmd+n",
     explore    = "ctrl+cmd+e",
+    tag        = "ctrl+cmd+t",
     close_pane = "cmd+w",          -- replaces Rex's built-in Close key
   },                               -- set a key to false to bind nothing
 }
