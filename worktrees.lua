@@ -1,6 +1,6 @@
 -- rex-worktrees: Git worktrees for Rex.
 --   New Worktree…   branch off the focused pane's current branch, open it in a named tab
---   Close Tab / Close Pane   ask to remove the worktree folder before closing its tab
+--   Close Pane (cmd+w)   ask to remove the worktree folder when closing a worktree tab's last pane
 local M = {}
 
 local function pane_cwd()
@@ -146,7 +146,6 @@ function M.setup(opts)
   opts = opts or {}
   local keys = {
     new       = "alt+cmd+n",
-    close_tab = "alt+cmd+w",
     close_pane = "cmd+w",
   }
   for k, v in pairs(opts.keys or {}) do keys[k] = v end -- false binds nothing
@@ -411,18 +410,6 @@ function M.setup(opts)
     end,
   }
 
-  rex.action{
-    name  = "close_tab",
-    category = "rex-worktrees",
-    title = "rex-worktrees: Close Tab (ask to remove worktree)",
-    run   = function(ctx, args)
-      local window_id = current_window(ctx.block_id)
-      if not window_id then error("can't find this tab", 0) end
-      if not confirm_worktree_close() then return end
-      rex.session.close_window{ window_id = window_id }
-    end,
-  }
-
   -- A worktree's last pane closes the tab, so ask then; otherwise close the pane.
   rex.action{
     name  = "close_pane",
@@ -439,7 +426,6 @@ function M.setup(opts)
   }
 
   if keys.new        then rex.bind(keys.new,        "new_worktree") end
-  if keys.close_tab  then rex.bind(keys.close_tab,  "close_tab")    end -- replaces built-in Close Tab
   if keys.close_pane then rex.bind(keys.close_pane, "close_pane")   end -- replaces built-in Close
 end
 

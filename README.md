@@ -10,10 +10,10 @@ A [Rex](https://www.superlogical.com/rex) Lua script for Git worktrees.
   which repo: one you've used before (newest first), or **Add repo…**, a folder browser: Return on a Git repo adds it, on any other folder opens it, `..` goes up, and typing a path jumps there. To forget a repo, delete its line from `~/.config/rex/worktree-repos.txt`.
 - **rex-worktrees: Explore Worktrees…** lists the repos that have worktrees under `~/.rex/worktrees`; pick a repo to see its worktrees
   (branch, path, and a "changes" marker when dirty; `..` goes back). Pick a worktree to jump to its tab, or open a new tab in it.
-- **Close Tab / Close Pane** (`⌥⌘W`, `⌘W`) ask before closing a worktree tab:
-  remove the folder and close, close and keep it, or cancel. A worktree with
-  uncommitted changes asks again before a forced removal. The branch is kept.
-  Tabs outside `~/.rex/worktrees` close as usual.
+- **rex-worktrees: Close Pane** (`⌘W`) closes the focused pane. When it's the last pane of a
+  worktree tab (so the tab would close), it asks first: remove the folder and close, close and
+  keep it, or cancel. A worktree with uncommitted changes asks again before a forced removal. The
+  branch is kept. Tabs outside `~/.rex/worktrees`, and tabs with more panes, close as usual.
 
 ## Install
 
@@ -36,7 +36,6 @@ require("worktrees").setup{
   repos     = "~/.config/rex/worktree-repos.txt",  -- saved repos, one path per line
   keys = {
     new        = "alt+cmd+n",
-    close_tab  = "alt+cmd+w",      -- replaces Rex's built-in Close Tab key
     close_pane = "cmd+w",          -- replaces Rex's built-in Close key
   },                               -- set a key to false to bind nothing
 }
