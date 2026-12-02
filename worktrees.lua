@@ -162,22 +162,14 @@ function M.setup(opts)
     title = "Git: New Worktree…",
     args  = { name = "string?", repo = "string?" },
     run   = function(ctx, args)
-      -- Which repo: the focused pane's, or one from the saved repo list.
+      -- Which repo: one from the saved list (repos you've used, newest first), or add one.
       local repo_dir = args.repo and expand(args.repo)
       local saved = read_repos(repos_file)
       if not repo_dir then
-        local ok, pane = pcall(pane_cwd)
-        local current = ok and git_in(pane, "rev-parse", "--show-toplevel") or nil
         do
           local items = {}
-          if current then
-            items[#items + 1] = { id = current, title = current:match("([^/]+)$"),
-              subtitle = "current pane", icon = "branch" }
-          end
           for _, p in ipairs(saved) do
-            if p ~= current then
-              items[#items + 1] = { id = p, title = p:match("([^/]+)$"), subtitle = p, icon = "folder" }
-            end
+            items[#items + 1] = { id = p, title = p:match("([^/]+)$"), subtitle = p, icon = "folder" }
           end
           items[#items + 1] = { id = "__add_repo__", title = "Add repo…", icon = "plus" }
           local picked = rex.ui.pick{ title = "Worktree for which repo?", items = items }
@@ -292,6 +284,11 @@ function M.setup(opts)
       else
         git("worktree", "add", "-b", name, path, base)
       end
+
+      -- Remember the repo, most recently used first.
+      local ordered = { top }
+      for _, p in ipairs(saved) do if p ~= top then ordered[#ordered + 1] = p end end
+      write_repos(repos_file, ordered)
 
       rex.session.new_window{
         session_id   = session_id,
