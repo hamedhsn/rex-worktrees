@@ -20,7 +20,7 @@ A [Rex](https://www.superlogical.com/rex) Lua script for Git worktrees.
 
 Esc closes a prompt and cancels the whole action. To step back instead, pick the `..` row at the top
 of a list: it's in Explore's repo, tag and worktree lists, in each worktree's menu, tag and delete
-choices, and in New Worktree's session prompt (back to the name).
+choices, and in New Worktree's session prompt (a "Back" row, to the name).
 
 ## Install
 
