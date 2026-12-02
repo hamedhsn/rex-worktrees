@@ -258,7 +258,7 @@ function M.setup(opts)
     name  = "new_worktree",
     category = "rex-worktrees",
     title = "rex-worktrees: New Worktree…",
-    args  = { name = "string?", repo = "string?" },
+    args  = { name = "string?", repo = "string?", tag = "string?" },
     run   = function(ctx, args)
       -- Which repo: one from the saved list (repos you've used, newest first), or add one.
       local repo_dir = args.repo and expand(args.repo)
@@ -363,11 +363,40 @@ function M.setup(opts)
         end
       end
 
+      -- Optionally tag it (reuse a tag or make one); Esc cancels like the other prompts.
+      local tag = args.tag
+      if tag == nil then
+        local items = { { id = "__none__", title = "No tag", icon = "clock" } }
+        for _, tc in ipairs(tag_counts(read_tags(tags_file))) do
+          items[#items + 1] = { id = tc.tag, title = tc.tag, icon = "tag",
+            subtitle = tc.count .. (tc.count == 1 and " worktree" or " worktrees") }
+        end
+        items[#items + 1] = { id = "__new__", title = "New tag…", icon = "plus" }
+        tag = rex.ui.pick{ title = "Tag " .. name .. "?", items = items }
+        if tag == nil then return end
+        if tag == "__none__" then
+          tag = ""
+        elseif tag == "__new__" then
+          tag = rex.ui.input{ title = "New tag", placeholder = "letters, digits, - _ .", confirm = "Add tag" }
+          if tag == nil then return end
+        end
+      end
+      if tag ~= "" and tag:find("[^%w_.%-]") then
+        error("tags can use letters, digits, - _ . only", 0)
+      end
+
       local path = prefix .. repo .. "/" .. name
       if reuse then
         git("worktree", "add", path, name)
       else
         git("worktree", "add", "-b", name, path, base)
+      end
+
+      if tag ~= "" then
+        local map = read_tags(tags_file)
+        map[path] = map[path] or {}
+        if not has(map[path], tag) then map[path][#map[path] + 1] = tag end
+        write_tags(tags_file, map)
       end
 
       -- Remember the repo, most recently used first.
