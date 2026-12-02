@@ -248,6 +248,7 @@ function M.setup(opts)
   opts = opts or {}
   local keys = {
     new       = "ctrl+cmd+n",
+    explore   = "ctrl+cmd+e",
     close_pane = "cmd+w",
   }
   for k, v in pairs(opts.keys or {}) do keys[k] = v end -- false binds nothing
@@ -757,6 +758,7 @@ function M.setup(opts)
   }
 
   if keys.new        then rex.bind(keys.new,        "new_worktree") end
+  if keys.explore    then rex.bind(keys.explore,    "explore_worktrees") end
   if keys.close_pane then rex.bind(keys.close_pane, "close_pane")   end -- replaces built-in Close
 end
 
