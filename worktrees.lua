@@ -354,22 +354,44 @@ function M.setup(opts)
       if #paths == 0 then error("no worktrees under " .. root, 0) end
       table.sort(paths)
 
-      local items = {}
+      -- Group by repo: root/<repo>/<name>.
+      local repos, order = {}, {}
       for _, p in ipairs(paths) do
-        local repo, name = p:match("([^/]+)/([^/]+)$")
-        local branch = git_in(p, "branch", "--show-current")
-        local dirty = (git_in(p, "status", "--porcelain") or "") ~= ""
-        items[#items + 1] = {
-          id       = p,
-          title    = repo .. " / " .. name,
-          subtitle = (branch ~= nil and branch ~= "" and branch or "detached") .. "  ·  " .. p,
-          detail   = dirty and "changes" or nil,
-          icon     = "branch",
-        }
+        local repo = p:match("([^/]+)/[^/]+$")
+        if not repos[repo] then repos[repo] = {}; order[#order + 1] = repo end
+        table.insert(repos[repo], p)
       end
 
-      local picked = rex.ui.pick{ title = "Worktrees", placeholder = "Filter worktrees", items = items }
-      if picked == nil then return end
+      -- Level 1 picks a repo, level 2 one of its worktrees; "back" returns to level 1.
+      local picked
+      while true do
+        local repo_items = {}
+        for _, repo in ipairs(order) do
+          local n = #repos[repo]
+          repo_items[#repo_items + 1] = {
+            id = repo, title = repo, icon = "folder",
+            subtitle = n .. (n == 1 and " worktree" or " worktrees"),
+          }
+        end
+        local repo = rex.ui.pick{ title = "Worktrees: choose a repo", placeholder = "Filter repos", items = repo_items }
+        if repo == nil then return end
+
+        local items = { { id = "__back__", title = "..", subtitle = "all repos", icon = "folder" } }
+        for _, p in ipairs(repos[repo]) do
+          local branch = git_in(p, "branch", "--show-current")
+          local dirty = (git_in(p, "status", "--porcelain") or "") ~= ""
+          items[#items + 1] = {
+            id       = p,
+            title    = p:match("([^/]+)$"),
+            subtitle = (branch ~= nil and branch ~= "" and branch or "detached") .. "  ·  " .. p,
+            detail   = dirty and "changes" or nil,
+            icon     = "branch",
+          }
+        end
+        local choice = rex.ui.pick{ title = repo .. ": choose a worktree", placeholder = "Filter worktrees", items = items }
+        if choice == nil then return end
+        if choice ~= "__back__" then picked = choice; break end
+      end
       local name = picked:match("([^/]+)$")
 
       -- Jump to its tab if one is open in this session, else open one.
