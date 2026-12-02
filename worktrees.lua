@@ -37,6 +37,12 @@ end
 
 local HOME = os.getenv("HOME")
 
+-- Cut long text to its first n characters plus "...", so palette titles stay readable.
+local function shorten(text, n)
+  if #text <= n then return text end
+  return text:sub(1, n) .. "..."
+end
+
 local function expand(p) return (p:gsub("^~", HOME):gsub("/+$", "")) end
 
 -- Saved repos: one absolute repo path per line.
@@ -327,7 +333,7 @@ function M.setup(opts)
           while true do
             name = rex.ui.input{
               title       = problem and ("⚠ " .. problem .. ". Pick another name")
-                                     or ("New worktree from " .. base),
+                                     or ("New worktree from " .. shorten(base, 16)),
               placeholder = "feature-name",
               value       = typed,
               confirm     = "Create worktree",
