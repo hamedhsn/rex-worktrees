@@ -39,8 +39,8 @@ local HOME = os.getenv("HOME")
 
 local function expand(p) return (p:gsub("^~", HOME):gsub("/+$", "")) end
 
--- Saved projects: one absolute repo path per line.
-local function read_projects(file)
+-- Saved repos: one absolute repo path per line.
+local function read_repos(file)
   local list, f = {}, io.open(file, "r")
   if f then
     for line in f:lines() do
@@ -51,7 +51,7 @@ local function read_projects(file)
   return list
 end
 
-local function write_projects(file, list)
+local function write_repos(file, list)
   local f, err = io.open(file, "w")
   if not f then error("can't write " .. file .. ": " .. tostring(err), 0) end
   f:write(table.concat(list, "\n"), #list > 0 and "\n" or "")
@@ -75,18 +75,18 @@ function M.setup(opts)
   local root = (opts.worktrees or os.getenv("REX_WORKTREES")
     or (os.getenv("HOME") .. "/.rex/worktrees")):gsub("^~", os.getenv("HOME")):gsub("/+$", "")
   local prefix = root .. "/"
-  local projects_file = expand(opts.projects or os.getenv("REX_WORKTREE_PROJECTS")
-    or (HOME .. "/.config/rex/worktree-projects.txt"))
+  local repos_file = expand(opts.repos or os.getenv("REX_WORKTREE_REPOS")
+    or (HOME .. "/.config/rex/worktree-repos.txt"))
 
   rex.action{
     name  = "new_worktree",
     title = "Git: New Worktree…",
-    args  = { name = "string?", project = "string?" },
+    args  = { name = "string?", repo = "string?" },
     run   = function(ctx, args)
-      -- Which repo: the focused pane's, or one from the saved project list.
-      local project = args.project and expand(args.project)
-      local saved = read_projects(projects_file)
-      if not project then
+      -- Which repo: the focused pane's, or one from the saved repo list.
+      local repo_dir = args.repo and expand(args.repo)
+      local saved = read_repos(repos_file)
+      if not repo_dir then
         local ok, pane = pcall(pane_cwd)
         local current = ok and git_in(pane, "rev-parse", "--show-toplevel") or nil
         do
@@ -100,27 +100,27 @@ function M.setup(opts)
               items[#items + 1] = { id = p, title = p:match("([^/]+)$"), subtitle = p, icon = "folder" }
             end
           end
-          items[#items + 1] = { id = "__add_project__", title = "Add project…", icon = "plus" }
-          local picked = rex.ui.pick{ title = "Worktree for which project?", items = items }
+          items[#items + 1] = { id = "__add_repo__", title = "Add repo…", icon = "plus" }
+          local picked = rex.ui.pick{ title = "Worktree for which repo?", items = items }
           if picked == nil then return end
-          if picked == "__add_project__" then
-            local typed = rex.ui.input{ title = "Project path", placeholder = "~/code/my-repo",
-              confirm = "Add project" }
+          if picked == "__add_repo__" then
+            local typed = rex.ui.input{ title = "Repo path", placeholder = "~/code/my-repo",
+              confirm = "Add repo" }
             if typed == nil or typed == "" then return end
             local top, err = git_in(expand(typed), "rev-parse", "--show-toplevel")
             if top == nil then error("not a git repo: " .. err, 0) end
             if not has(saved, top) then
               saved[#saved + 1] = top
-              write_projects(projects_file, saved)
+              write_repos(repos_file, saved)
             end
             picked = top
           end
-          project = picked
+          repo_dir = picked
         end
       end
 
       local function git(...)
-        local out, err = git_in(project, ...)
+        local out, err = git_in(repo_dir, ...)
         if out == nil then error(err, 0) end
         return out
       end
@@ -233,20 +233,20 @@ function M.setup(opts)
   }
 
   rex.action{
-    name  = "remove_worktree_project",
-    title = "Git: Remove Worktree Project…",
+    name  = "remove_worktree_repo",
+    title = "Git: Remove Worktree Repo…",
     run   = function(ctx, args)
-      local saved = read_projects(projects_file)
-      if #saved == 0 then error("no saved projects", 0) end
+      local saved = read_repos(repos_file)
+      if #saved == 0 then error("no saved repos", 0) end
       local items = {}
       for _, p in ipairs(saved) do
         items[#items + 1] = { id = p, title = p:match("([^/]+)$"), subtitle = p, icon = "folder" }
       end
-      local picked = rex.ui.pick{ title = "Forget which project? (folder is kept)", items = items }
+      local picked = rex.ui.pick{ title = "Forget which repo? (folder is kept)", items = items }
       if picked == nil then return end
       local kept = {}
       for _, p in ipairs(saved) do if p ~= picked then kept[#kept + 1] = p end end
-      write_projects(projects_file, kept)
+      write_repos(repos_file, kept)
     end,
   }
 
