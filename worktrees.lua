@@ -449,37 +449,49 @@ function M.setup(opts)
     return remove_worktree(top)
   end
 
-  -- Toggle tags on one worktree: pick an existing tag to add or remove it, or make a new
-  -- one. `tags` is the loaded map and is updated and saved. Returns "back" for ".." when
+  -- Edit one worktree's tags. Its own tags come first (select one to remove it), then the
+  -- other existing tags (select to add) and "New tag…". The list reopens after each change;
+  -- Esc finishes. `tags` is the loaded map, updated and saved. Returns "back" for ".." when
   -- with_back is set.
   local function tag_menu(path, tags, with_back)
     local name, repo = path:match("([^/]+)$"), path:match("([^/]+)/[^/]+$")
-    local current = tags[path] or {}
-    local items = {}
-    if with_back then items[1] = { id = "__back__", title = "..", subtitle = name, icon = "folder" } end
-    for _, tc in ipairs(tag_counts(tags)) do
-      local on = has(current, tc.tag)
-      items[#items + 1] = { id = tc.tag, title = tc.tag, icon = "tag",
-        detail = on and "tagged" or nil, subtitle = on and "select to remove" or "select to add" }
+    while true do
+      local current = tags[path] or {}
+      local items = {}
+      if with_back then items[1] = { id = "__back__", title = "..", subtitle = name, icon = "folder" } end
+      for _, t in ipairs(current) do
+        items[#items + 1] = { id = t, title = t, icon = "tag", detail = "on this worktree",
+          subtitle = "select to remove" }
+      end
+      for _, tc in ipairs(tag_counts(tags)) do
+        if not has(current, tc.tag) then
+          items[#items + 1] = { id = tc.tag, title = tc.tag, icon = "tag",
+            subtitle = "select to add  ·  " .. tc.count .. (tc.count == 1 and " worktree" or " worktrees") }
+        end
+      end
+      items[#items + 1] = { id = "__new__", title = "New tag…", icon = "plus" }
+
+      local title = #current > 0 and ("Tags: " .. table.concat(current, ", "))
+                                  or ("No tags on " .. repo .. " / " .. name)
+      local tag = rex.ui.pick{ title = title, placeholder = "Filter tags", items = items }
+      if tag == nil then return end
+      if tag == "__back__" then return "back" end
+      if tag == "__new__" then
+        tag = rex.ui.input{ title = "New tag for " .. name, placeholder = "letters, digits, - _ .", confirm = "Add tag" }
+        if tag == nil or tag == "" then return end
+        if tag:find("[^%w_.%-]") then error("tags can use letters, digits, - _ . only", 0) end
+      end
+
+      local list, kept = tags[path] or {}, {}
+      if has(list, tag) then
+        for _, t in ipairs(list) do if t ~= tag then kept[#kept + 1] = t end end
+      else
+        kept = list
+        kept[#kept + 1] = tag
+      end
+      tags[path] = #kept > 0 and kept or nil
+      write_tags(tags_file, tags)
     end
-    items[#items + 1] = { id = "__new__", title = "New tag…", icon = "plus" }
-    local tag = rex.ui.pick{ title = "Tag " .. repo .. " / " .. name, items = items }
-    if tag == nil then return end
-    if tag == "__back__" then return "back" end
-    if tag == "__new__" then
-      tag = rex.ui.input{ title = "New tag", placeholder = "letters, digits, - _ .", confirm = "Add tag" }
-      if tag == nil or tag == "" then return end
-      if tag:find("[^%w_.%-]") then error("tags can use letters, digits, - _ . only", 0) end
-    end
-    local list, kept = tags[path] or {}, {}
-    if has(list, tag) then
-      for _, t in ipairs(list) do if t ~= tag then kept[#kept + 1] = t end end
-    else
-      kept = list
-      kept[#kept + 1] = tag
-    end
-    tags[path] = #kept > 0 and kept or nil
-    write_tags(tags_file, tags)
   end
 
   -- Tag the worktree the focused pane is in.
