@@ -159,6 +159,7 @@ function M.setup(opts)
 
   rex.action{
     name  = "new_worktree",
+    category = "rex-worktrees",
     title = "Git: New Worktree…",
     args  = { name = "string?", repo = "string?" },
     run   = function(ctx, args)
@@ -341,6 +342,7 @@ function M.setup(opts)
 
   rex.action{
     name  = "close_tab",
+    category = "rex-worktrees",
     title = "Close Tab (ask to remove worktree)",
     run   = function(ctx, args)
       local window_id = current_window(ctx.block_id)
@@ -353,6 +355,7 @@ function M.setup(opts)
   -- A worktree's last pane closes the tab, so ask then; otherwise close the pane.
   rex.action{
     name  = "close_pane",
+    category = "rex-worktrees",
     title = "Close Pane (ask to remove worktree)",
     run   = function(ctx, args)
       local window_id, count = current_window(ctx.block_id)
@@ -361,24 +364,6 @@ function M.setup(opts)
         return rex.session.close_window{ window_id = window_id }
       end
       rex.client.queue("pane.close")
-    end,
-  }
-
-  rex.action{
-    name  = "remove_worktree_repo",
-    title = "Git: Remove Worktree Repo…",
-    run   = function(ctx, args)
-      local saved = read_repos(repos_file)
-      if #saved == 0 then error("no saved repos", 0) end
-      local items = {}
-      for _, p in ipairs(saved) do
-        items[#items + 1] = { id = p, title = p:match("([^/]+)$"), subtitle = p, icon = "folder" }
-      end
-      local picked = rex.ui.pick{ title = "Forget which repo? (folder is kept)", items = items }
-      if picked == nil then return end
-      local kept = {}
-      for _, p in ipairs(saved) do if p ~= picked then kept[#kept + 1] = p end end
-      write_repos(repos_file, kept)
     end,
   }
 

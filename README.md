@@ -7,7 +7,7 @@ A [Rex](https://www.superlogical.com/rex) Lua script for Git worktrees.
   from the focused pane's repo. You pick which session gets the tab, and the tab is
   labelled with the name.
 - **Repos.** **Git: New Worktree…** first asks
-  which repo: one you've used before (newest first), or **Add repo…**, a folder browser: Return on a Git repo adds it, on any other folder opens it, `..` goes up, and typing a path jumps there. **Git: Remove Worktree Repo…** forgets one (the folder is kept).
+  which repo: one you've used before (newest first), or **Add repo…**, a folder browser: Return on a Git repo adds it, on any other folder opens it, `..` goes up, and typing a path jumps there. To forget a repo, delete its line from `~/.config/rex/worktree-repos.txt`.
 - **Close Tab / Close Pane** (`⌥⌘W`, `⌘W`) ask before closing a worktree tab:
   remove the folder and close, close and keep it, or cancel. A worktree with
   uncommitted changes asks again before a forced removal. The branch is kept.
