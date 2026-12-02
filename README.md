@@ -6,6 +6,10 @@ A [Rex](https://www.superlogical.com/rex) Lua script for Git worktrees.
   `git worktree add -b <name> ~/.rex/worktrees/<repo>/<name> <current-branch>`
   from the focused pane's repo. You pick which session gets the tab, and the tab is
   labelled with the name.
+- **Projects.** Outside a repo, or once you've saved projects, **Git: New Worktree…** first asks
+  which project: the focused pane's repo, a saved one, or **Add project…** (type a path; it must be a
+  Git repo). **Git: Remove Worktree Project…** forgets one (the folder is kept). With no saved
+  projects and a pane inside a repo, it skips the question as before.
 - **Close Tab / Close Pane** (`⌥⌘W`, `⌘W`) ask before closing a worktree tab:
   remove the folder and close, close and keep it, or cancel. A worktree with
   uncommitted changes asks again before a forced removal. The branch is kept.
@@ -28,6 +32,7 @@ All settings are optional.
 ```lua
 require("worktrees").setup{
   worktrees = "~/.rex/worktrees",  -- new worktrees go in <dir>/<repo>/<name>
+  projects  = "~/.config/rex/worktree-projects.txt",  -- saved projects, one path per line
   keys = {
     new        = "alt+cmd+n",
     close_tab  = "alt+cmd+w",      -- replaces Rex's built-in Close Tab key
@@ -37,7 +42,7 @@ require("worktrees").setup{
 ```
 
 `REX_WORKTREES` sets the worktree folder when `worktrees` isn't given.
-Run `rex do new_worktree name=foo` to skip the prompt.
+`REX_WORKTREE_PROJECTS` sets the projects file. Run `rex do new_worktree name=foo project=~/code/app` to skip the prompts.
 
 ## Limits
 

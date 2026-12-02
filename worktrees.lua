@@ -35,6 +35,34 @@ local function current_window(block_id)
   end
 end
 
+local HOME = os.getenv("HOME")
+
+local function expand(p) return (p:gsub("^~", HOME):gsub("/+$", "")) end
+
+-- Saved projects: one absolute repo path per line.
+local function read_projects(file)
+  local list, f = {}, io.open(file, "r")
+  if f then
+    for line in f:lines() do
+      if line ~= "" then list[#list + 1] = line end
+    end
+    f:close()
+  end
+  return list
+end
+
+local function write_projects(file, list)
+  local f, err = io.open(file, "w")
+  if not f then error("can't write " .. file .. ": " .. tostring(err), 0) end
+  f:write(table.concat(list, "\n"), #list > 0 and "\n" or "")
+  f:close()
+end
+
+local function has(list, v)
+  for _, x in ipairs(list) do if x == v then return true end end
+  return false
+end
+
 function M.setup(opts)
   opts = opts or {}
   local keys = {
@@ -47,15 +75,54 @@ function M.setup(opts)
   local root = (opts.worktrees or os.getenv("REX_WORKTREES")
     or (os.getenv("HOME") .. "/.rex/worktrees")):gsub("^~", os.getenv("HOME")):gsub("/+$", "")
   local prefix = root .. "/"
+  local projects_file = expand(opts.projects or os.getenv("REX_WORKTREE_PROJECTS")
+    or (HOME .. "/.config/rex/worktree-projects.txt"))
 
   rex.action{
     name  = "new_worktree",
     title = "Git: New Worktree…",
-    args  = { name = "string?" },
+    args  = { name = "string?", project = "string?" },
     run   = function(ctx, args)
-      local cwd = pane_cwd()
+      -- Which repo: the focused pane's, or one from the saved project list.
+      local project = args.project and expand(args.project)
+      local saved = read_projects(projects_file)
+      if not project then
+        local ok, pane = pcall(pane_cwd)
+        local current = ok and git_in(pane, "rev-parse", "--show-toplevel") or nil
+        if #saved == 0 and current then
+          project = current
+        else
+          local items = {}
+          if current then
+            items[#items + 1] = { id = current, title = current:match("([^/]+)$"),
+              subtitle = "current pane", icon = "branch" }
+          end
+          for _, p in ipairs(saved) do
+            if p ~= current then
+              items[#items + 1] = { id = p, title = p:match("([^/]+)$"), subtitle = p, icon = "folder" }
+            end
+          end
+          items[#items + 1] = { id = "__add_project__", title = "Add project…", icon = "plus" }
+          local picked = rex.ui.pick{ title = "Worktree for which project?", items = items }
+          if picked == nil then return end
+          if picked == "__add_project__" then
+            local typed = rex.ui.input{ title = "Project path", placeholder = "~/code/my-repo",
+              confirm = "Add project" }
+            if typed == nil or typed == "" then return end
+            local top, err = git_in(expand(typed), "rev-parse", "--show-toplevel")
+            if top == nil then error("not a git repo: " .. err, 0) end
+            if not has(saved, top) then
+              saved[#saved + 1] = top
+              write_projects(projects_file, saved)
+            end
+            picked = top
+          end
+          project = picked
+        end
+      end
+
       local function git(...)
-        local out, err = git_in(cwd, ...)
+        local out, err = git_in(project, ...)
         if out == nil then error(err, 0) end
         return out
       end
@@ -164,6 +231,24 @@ function M.setup(opts)
         return rex.session.close_window{ window_id = window_id }
       end
       rex.client.queue("pane.close")
+    end,
+  }
+
+  rex.action{
+    name  = "remove_worktree_project",
+    title = "Git: Remove Worktree Project…",
+    run   = function(ctx, args)
+      local saved = read_projects(projects_file)
+      if #saved == 0 then error("no saved projects", 0) end
+      local items = {}
+      for _, p in ipairs(saved) do
+        items[#items + 1] = { id = p, title = p:match("([^/]+)$"), subtitle = p, icon = "folder" }
+      end
+      local picked = rex.ui.pick{ title = "Forget which project? (folder is kept)", items = items }
+      if picked == nil then return end
+      local kept = {}
+      for _, p in ipairs(saved) do if p ~= picked then kept[#kept + 1] = p end end
+      write_projects(projects_file, kept)
     end,
   }
 
