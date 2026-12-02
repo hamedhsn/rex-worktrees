@@ -311,11 +311,11 @@ function M.setup(opts)
         if s.session_id == ctx.session_id then
           current_label = s.label or current_label
         else
-          items[#items + 1] = { id = s.session_id, title = s.label or s.session_id, icon = "folder" }
+          items[#items + 1] = { id = s.session_id, title = s.label or s.session_id, icon = "terminal" }
         end
       end
       if not args.name then
-        table.insert(items, 1, { id = "__back__", title = "←", subtitle = "go back to change the worktree name", icon = "folder" })
+        table.insert(items, 1, { id = "__back__", title = "←", subtitle = "go back to change the worktree name" })
         table.insert(items, 1, { id = "__skip__", title = "Skip",
           subtitle = "open the tab in the current session (" .. current_label .. ")", icon = "clock" })
       end
