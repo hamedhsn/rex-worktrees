@@ -4,7 +4,7 @@ A [Rex](https://www.superlogical.com/rex) Lua script for Git worktrees.
 
 - **rex-worktrees: New Worktree…** (`⌥⌘N`) asks for a name, then runs
   `git worktree add -b <name> ~/.rex/worktrees/<repo>/<name> <current-branch>`
-  from the focused pane's repo. You pick which session gets the tab, optionally tag it
+  from the focused pane's repo. You pick which session gets the tab (or **Skip**, the default, to just create it), optionally tag it
   (reuse a tag or make a new one), and the tab is labelled with the name.
 - **Repos.** **rex-worktrees: New Worktree…** first asks
   which repo: one you've used before (newest first), or **Add repo…**, a folder browser: Return on a Git repo adds it, on any other folder opens it, `..` goes up, and typing a path jumps there. To forget a repo, delete its line from `~/.config/rex/worktree-repos.txt`.

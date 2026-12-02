@@ -316,8 +316,10 @@ function M.setup(opts)
           items[#items + 1] = item
         end
       end
-      if not args.name and #items > 1 then
+      if not args.name then
+        -- Skip comes first so it's the default: create the worktree, open no tab.
         table.insert(items, 1, { id = "__back__", title = "..", subtitle = "change the name", icon = "folder" })
+        table.insert(items, 1, { id = "__skip__", title = "Skip", subtitle = "create the worktree without opening a tab", icon = "clock" })
       end
 
       -- Ask for the name, then the session; ".." on the session prompt comes back to
@@ -359,9 +361,10 @@ function M.setup(opts)
         end
 
         session_id = ctx.session_id
-        if #items > 1 and not args.name then
+        if not args.name then
           session_id = rex.ui.pick{ title = "Open tab in which session?", items = items }
           if session_id == nil then return end
+          if session_id == "__skip__" then session_id = nil end
           if session_id ~= "__back__" then break end
           problem = nil
         else
@@ -410,14 +413,16 @@ function M.setup(opts)
       for _, p in ipairs(saved) do if p ~= top then ordered[#ordered + 1] = p end end
       write_repos(repos_file, ordered)
 
-      rex.session.new_window{
-        session_id   = session_id,
-        window_label = name,
-        layout = rex.layout.block{
-          flavor  = "com.superlogical.terminal.shell",
-          options = { cwd = path },
-        },
-      }
+      if session_id then
+        rex.session.new_window{
+          session_id   = session_id,
+          window_label = name,
+          layout = rex.layout.block{
+            flavor  = "com.superlogical.terminal.shell",
+            options = { cwd = path },
+          },
+        }
+      end
       return { path = path, branch = name, base = base }
     end,
   }
