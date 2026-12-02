@@ -341,6 +341,55 @@ function M.setup(opts)
   end
 
   rex.action{
+    name  = "explore_worktrees",
+    category = "rex-worktrees",
+    title = "Git: Explore Worktrees…",
+    run   = function(ctx, args)
+      -- Worktrees live at <root>/<repo>/<name>.
+      local r = rex.exec({ "find", root, "-mindepth", "2", "-maxdepth", "2", "-type", "d", "-print0" })
+      local paths = {}
+      if r and r.ok then
+        for p in r.stdout:gmatch("[^%z]+") do paths[#paths + 1] = p end
+      end
+      if #paths == 0 then error("no worktrees under " .. root, 0) end
+      table.sort(paths)
+
+      local items = {}
+      for _, p in ipairs(paths) do
+        local repo, name = p:match("([^/]+)/([^/]+)$")
+        local branch = git_in(p, "branch", "--show-current")
+        local dirty = (git_in(p, "status", "--porcelain") or "") ~= ""
+        items[#items + 1] = {
+          id       = p,
+          title    = repo .. " / " .. name,
+          subtitle = (branch ~= nil and branch ~= "" and branch or "detached") .. "  ·  " .. p,
+          detail   = dirty and "changes" or nil,
+          icon     = "branch",
+        }
+      end
+
+      local picked = rex.ui.pick{ title = "Worktrees", placeholder = "Filter worktrees", items = items }
+      if picked == nil then return end
+      local name = picked:match("([^/]+)$")
+
+      -- Jump to its tab if one is open in this session, else open one.
+      local view = rex.session.view{}
+      for _, w in ipairs(view and view.windows or {}) do
+        if w.label == name then
+          return rex.session.focus_window{ window_id = w.window_id }
+        end
+      end
+      rex.session.new_window{
+        window_label = name,
+        layout = rex.layout.block{
+          flavor  = "com.superlogical.terminal.shell",
+          options = { cwd = picked },
+        },
+      }
+    end,
+  }
+
+  rex.action{
     name  = "close_tab",
     category = "rex-worktrees",
     title = "Close Tab (ask to remove worktree)",
