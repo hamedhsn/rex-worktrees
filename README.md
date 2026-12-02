@@ -2,7 +2,7 @@
 
 A [Rex](https://www.superlogical.com/rex) Lua script for Git worktrees.
 
-- **rex-worktrees: New Worktree…** (`⌥⌘N`) asks for a name, then runs
+- **rex-worktrees: New Worktree…** (`⌃⌘N`) asks for a name, then runs
   `git worktree add -b <name> ~/.rex/worktrees/<repo>/<name> <current-branch>`
   from the focused pane's repo. You pick which session gets the tab (**Skip**, the default, uses the current one), optionally tag it
   (reuse a tag or make a new one), and the tab is labelled with the name.
@@ -43,7 +43,7 @@ require("worktrees").setup{
   tags      = "~/.config/rex/worktree-tags.txt",
   repos     = "~/.config/rex/worktree-repos.txt",  -- saved repos, one path per line
   keys = {
-    new        = "alt+cmd+n",
+    new        = "ctrl+cmd+n",
     close_pane = "cmd+w",          -- replaces Rex's built-in Close key
   },                               -- set a key to false to bind nothing
 }

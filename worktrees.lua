@@ -247,7 +247,7 @@ end
 function M.setup(opts)
   opts = opts or {}
   local keys = {
-    new       = "alt+cmd+n",
+    new       = "ctrl+cmd+n",
     close_pane = "cmd+w",
   }
   for k, v in pairs(opts.keys or {}) do keys[k] = v end -- false binds nothing
