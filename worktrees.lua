@@ -298,43 +298,7 @@ function M.setup(opts)
 
       local function check(n) return branch_problem(repo_dir, n) end
 
-      -- Ask until the name is usable; a problem re-opens the prompt with the name
-      -- kept, so nothing has to be retyped.
-      local name, reuse, problem = args.name, false, nil
-      if name then
-        problem, reuse = check(name)
-        if problem then error(problem, 0) end
-      else
-        local typed = ""
-        while true do
-          name = rex.ui.input{
-            title       = problem and ("⚠ " .. problem .. ". Pick another name")
-                                   or ("New worktree from " .. base),
-            placeholder = "feature-name",
-            value       = typed,
-            confirm     = "Create worktree",
-          }
-          if name == nil or name == "" then return end
-          typed = name
-          problem, reuse = check(name)
-          if not problem and reuse then
-            local choice = rex.ui.pick{
-              title = "Branch '" .. name .. "' already exists",
-              items = {
-                { id = "use",  title = "Open a worktree on the existing branch", icon = "branch" },
-                { id = "back", title = "Choose another name",                    icon = "clock" },
-              },
-            }
-            if choice == nil then return end
-            if choice == "use" then break end
-            problem = "'" .. name .. "' already exists"
-          elseif not problem then
-            break
-          end
-        end
-      end
-
-      -- Which session gets the tab; the current one is listed first.
+      -- Which sessions can get the tab; the current one is listed first.
       local listed = rex.call("session.list", {})
       local items = {}
       for _, s in ipairs(listed and listed.sessions or {}) do
@@ -346,10 +310,57 @@ function M.setup(opts)
           items[#items + 1] = item
         end
       end
-      local session_id = ctx.session_id
-      if #items > 1 then
-        session_id = rex.ui.pick{ title = "Open tab in which session?", items = items }
-        if session_id == nil then return end
+      if not args.name and #items > 1 then
+        table.insert(items, 1, { id = "__back__", title = "..", subtitle = "change the name", icon = "folder" })
+      end
+
+      -- Ask for the name, then the session; ".." on the session prompt comes back to
+      -- the name with it kept. A problem re-opens the name prompt with a warning.
+      local name, reuse, problem, session_id
+      local typed = ""
+      while true do
+        if args.name then
+          name = args.name
+          problem, reuse = check(name)
+          if problem then error(problem, 0) end
+        else
+          while true do
+            name = rex.ui.input{
+              title       = problem and ("⚠ " .. problem .. ". Pick another name")
+                                     or ("New worktree from " .. base),
+              placeholder = "feature-name",
+              value       = typed,
+              confirm     = "Create worktree",
+            }
+            if name == nil or name == "" then return end
+            typed = name
+            problem, reuse = check(name)
+            if not problem and reuse then
+              local choice = rex.ui.pick{
+                title = "Branch '" .. name .. "' already exists",
+                items = {
+                  { id = "use",  title = "Open a worktree on the existing branch", icon = "branch" },
+                  { id = "back", title = "Choose another name",                    icon = "clock" },
+                },
+              }
+              if choice == nil then return end
+              if choice == "use" then break end
+              problem = "'" .. name .. "' already exists"
+            elseif not problem then
+              break
+            end
+          end
+        end
+
+        session_id = ctx.session_id
+        if #items > 1 and not args.name then
+          session_id = rex.ui.pick{ title = "Open tab in which session?", items = items }
+          if session_id == nil then return end
+          if session_id ~= "__back__" then break end
+          problem = nil
+        else
+          break
+        end
       end
 
       local path = prefix .. repo .. "/" .. name
@@ -455,6 +466,7 @@ function M.setup(opts)
         local what = rex.ui.pick{
           title = repo .. " / " .. name,
           items = {
+            { id = "__back__", title = "..", subtitle = repo, icon = "folder" },
             { id = "open",   title = "Open",    icon = "terminal" },
             { id = "rename", title = "Rename…", icon = "tag" },
             { id = "tag",    title = "Tag…",    icon = "tag" },
@@ -462,13 +474,14 @@ function M.setup(opts)
           },
         }
         if what == nil then return end
+        if what == "__back__" then return "back" end
 
         if what == "open" then
           open_path(path, true)
 
         elseif what == "tag" then
           local current = tags[path] or {}
-          local items = {}
+          local items = { { id = "__back__", title = "..", subtitle = name, icon = "folder" } }
           for _, tc in ipairs(tag_counts(tags)) do
             local on = has(current, tc.tag)
             items[#items + 1] = { id = tc.tag, title = tc.tag, icon = "tag",
@@ -477,6 +490,7 @@ function M.setup(opts)
           items[#items + 1] = { id = "__new__", title = "New tag…", icon = "plus" }
           local tag = rex.ui.pick{ title = "Tag " .. repo .. " / " .. name, items = items }
           if tag == nil then return end
+          if tag == "__back__" then return "back" end
           if tag == "__new__" then
             tag = rex.ui.input{ title = "New tag", placeholder = "letters, digits, - _ .", confirm = "Add tag" }
             if tag == nil or tag == "" then return end
@@ -532,13 +546,17 @@ function M.setup(opts)
 
         elseif what == "delete" then
           local branch = git_in(path, "branch", "--show-current")
-          local items = { { id = "folder", title = "Remove worktree folder", icon = "folder" } }
+          local items = {
+            { id = "__back__", title = "..", subtitle = name, icon = "folder" },
+            { id = "folder", title = "Remove worktree folder", icon = "folder" },
+          }
           if branch and branch ~= "" then
             items[#items + 1] = { id = "both", title = "Remove folder and delete branch '" .. branch .. "'", icon = "branch" }
           end
           items[#items + 1] = { id = "cancel", title = "Cancel", icon = "clock" }
           local how = rex.ui.pick{ title = "Delete " .. repo .. " / " .. name, items = items }
           if how == nil or how == "cancel" then return end
+          if how == "__back__" then return "back" end
 
           local main = main_repo(path)
           if not remove_worktree(path) then return end
@@ -554,108 +572,130 @@ function M.setup(opts)
         end
       end
 
-      -- Level 1: by repo, or by tag (only offered once something is tagged).
-      local mode = "repo"
-      if next(tags) then
-        mode = rex.ui.pick{
-          title = "Explore worktrees",
-          items = {
-            { id = "repo", title = "By repo", icon = "folder" },
-            { id = "tag",  title = "By tag",  icon = "tag" },
-          },
-        }
-        if mode == nil then return end
-      end
-
-      if mode == "repo" then
-        local repos, order = {}, {}
-        for _, p in ipairs(paths) do
-          local repo = repo_of(p)
-          if not repos[repo] then repos[repo] = {}; order[#order + 1] = repo end
-          table.insert(repos[repo], p)
-        end
-        while true do
-          local repo_items = {}
-          for _, repo in ipairs(order) do
-            local n = #repos[repo]
-            repo_items[#repo_items + 1] = { id = repo, title = repo, icon = "folder",
-              subtitle = n .. (n == 1 and " worktree" or " worktrees") }
-          end
-          local repo = rex.ui.pick{ title = "Worktrees: choose a repo", placeholder = "Filter repos", items = repo_items }
-          if repo == nil then return end
-
-          local items = { { id = "__back__", title = "..", subtitle = "all repos", icon = "folder" } }
-          for _, p in ipairs(repos[repo]) do
-            items[#items + 1] = { id = p, title = leaf(p), subtitle = subtitle_of(p),
-              detail = is_dirty(p) and "changes" or nil, icon = "branch" }
-          end
-          local choice = rex.ui.pick{ title = repo .. ": choose a worktree", placeholder = "Filter worktrees", items = items }
-          if choice == nil then return end
-          if choice ~= "__back__" then return worktree_menu(choice) end
-        end
-      end
-
-      -- By tag.
+      -- Level 1: by repo, or by tag (only offered once something is tagged). ".." on a
+      -- list goes back one step; at the top of a mode it returns to this choice.
+      local has_modes = next(tags) ~= nil
       while true do
-        local tag_items = {}
-        for _, tc in ipairs(tag_counts(tags)) do
-          tag_items[#tag_items + 1] = { id = tc.tag, title = tc.tag, icon = "tag",
-            subtitle = tc.count .. (tc.count == 1 and " worktree" or " worktrees") }
-        end
-        local tag = rex.ui.pick{ title = "Worktrees: choose a tag", placeholder = "Filter tags", items = tag_items }
-        if tag == nil then return end
-
-        local members = {}
-        for _, p in ipairs(paths) do
-          if tags[p] and has(tags[p], tag) then members[#members + 1] = p end
-        end
-        local items = {
-          { id = "__back__",   title = "..",                                   subtitle = "all tags", icon = "folder" },
-          { id = "__open__",   title = "Open all (" .. #members .. ")",        icon = "terminal" },
-          { id = "__delete__", title = "Delete all… (" .. #members .. ")",     icon = "gear" },
-        }
-        for _, p in ipairs(members) do
-          items[#items + 1] = { id = p, title = repo_of(p) .. " / " .. leaf(p), subtitle = subtitle_of(p), icon = "branch" }
-        end
-        local choice = rex.ui.pick{ title = "Tag '" .. tag .. "'", placeholder = "Filter worktrees", items = items }
-        if choice == nil then return end
-
-        if choice == "__open__" then
-          local first
-          for _, p in ipairs(members) do
-            local wid = open_path(p, false)
-            first = first or wid
-          end
-          if first then rex.session.focus_window{ window_id = first } end
-          return
-        elseif choice == "__delete__" then
-          -- Every member starts ticked; untick what to keep. Folders only, branches stay.
-          local rows = {}
-          for _, p in ipairs(members) do
-            rows[#rows + 1] = { id = p, title = repo_of(p) .. " / " .. leaf(p), subtitle = p,
-              detail = is_dirty(p) and "changes" or nil, icon = "branch", selected = true }
-          end
-          local chosen = rex.ui.pick{
-            title = "Delete '" .. tag .. "' worktrees (folders only, branches stay)",
-            multiple = true, confirm = "Delete selected", items = rows,
+        local mode = "repo"
+        if has_modes then
+          mode = rex.ui.pick{
+            title = "Explore worktrees",
+            items = {
+              { id = "repo", title = "By repo", icon = "folder" },
+              { id = "tag",  title = "By tag",  icon = "tag" },
+            },
           }
-          if chosen == nil or #chosen == 0 then return end
-          local removed, kept = 0, 0
-          for _, p in ipairs(chosen) do
-            if remove_worktree(p) then -- asks before forcing a dirty one
-              removed = removed + 1
-              local wid = open_window(p)
-              if wid then rex.session.close_window{ window_id = wid } end
-              tags[p] = nil
-            else
-              kept = kept + 1
+          if mode == nil then return end
+        end
+
+        if mode == "repo" then
+          local repos, order = {}, {}
+          for _, p in ipairs(paths) do
+            local repo = repo_of(p)
+            if not repos[repo] then repos[repo] = {}; order[#order + 1] = repo end
+            table.insert(repos[repo], p)
+          end
+          local up = false
+          while not up do
+            local repo_items = {}
+            if has_modes then
+              repo_items[#repo_items + 1] = { id = "__back__", title = "..", subtitle = "by repo / by tag", icon = "folder" }
+            end
+            for _, repo in ipairs(order) do
+              local n = #repos[repo]
+              repo_items[#repo_items + 1] = { id = repo, title = repo, icon = "folder",
+                subtitle = n .. (n == 1 and " worktree" or " worktrees") }
+            end
+            local repo = rex.ui.pick{ title = "Worktrees: choose a repo", placeholder = "Filter repos", items = repo_items }
+            if repo == nil then return end
+            if repo == "__back__" then break end
+
+            while true do
+              local items = { { id = "__back__", title = "..", subtitle = "all repos", icon = "folder" } }
+              for _, p in ipairs(repos[repo]) do
+                items[#items + 1] = { id = p, title = leaf(p), subtitle = subtitle_of(p),
+                  detail = is_dirty(p) and "changes" or nil, icon = "branch" }
+              end
+              local choice = rex.ui.pick{ title = repo .. ": choose a worktree", placeholder = "Filter worktrees", items = items }
+              if choice == nil then return end
+              if choice == "__back__" then break end
+              local res = worktree_menu(choice)
+              if res ~= "back" then return res end
             end
           end
-          write_tags(tags_file, tags)
-          return { removed = removed, kept = kept }
-        elseif choice ~= "__back__" then
-          return worktree_menu(choice)
+
+        else
+          -- By tag.
+          local done = false
+          while not done do
+            local tag_items = { { id = "__back__", title = "..", subtitle = "by repo / by tag", icon = "folder" } }
+            for _, tc in ipairs(tag_counts(tags)) do
+              tag_items[#tag_items + 1] = { id = tc.tag, title = tc.tag, icon = "tag",
+                subtitle = tc.count .. (tc.count == 1 and " worktree" or " worktrees") }
+            end
+            local tag = rex.ui.pick{ title = "Worktrees: choose a tag", placeholder = "Filter tags", items = tag_items }
+            if tag == nil then return end
+            if tag == "__back__" then break end
+
+            while true do
+              local members = {}
+              for _, p in ipairs(paths) do
+                if tags[p] and has(tags[p], tag) then members[#members + 1] = p end
+              end
+              local items = {
+                { id = "__back__",   title = "..",                               subtitle = "all tags", icon = "folder" },
+                { id = "__open__",   title = "Open all (" .. #members .. ")",    icon = "terminal" },
+                { id = "__delete__", title = "Delete all… (" .. #members .. ")", icon = "gear" },
+              }
+              for _, p in ipairs(members) do
+                items[#items + 1] = { id = p, title = repo_of(p) .. " / " .. leaf(p), subtitle = subtitle_of(p), icon = "branch" }
+              end
+              local choice = rex.ui.pick{ title = "Tag '" .. tag .. "'", placeholder = "Filter worktrees", items = items }
+              if choice == nil then return end
+              if choice == "__back__" then break end
+
+              if choice == "__open__" then
+                local first
+                for _, p in ipairs(members) do
+                  local wid = open_path(p, false)
+                  first = first or wid
+                end
+                if first then rex.session.focus_window{ window_id = first } end
+                return
+              elseif choice == "__delete__" then
+                -- Every member starts ticked; untick what to keep. Folders only, branches stay.
+                local rows = {}
+                for _, p in ipairs(members) do
+                  rows[#rows + 1] = { id = p, title = repo_of(p) .. " / " .. leaf(p), subtitle = p,
+                    detail = is_dirty(p) and "changes" or nil, icon = "branch", selected = true }
+                end
+                local chosen = rex.ui.pick{
+                  title = "Delete '" .. tag .. "' worktrees (folders only, branches stay)",
+                  multiple = true, confirm = "Delete selected", items = rows,
+                }
+                if chosen == nil or #chosen == 0 then return end
+                local removed, kept = 0, 0
+                for _, p in ipairs(chosen) do
+                  if remove_worktree(p) then -- asks before forcing a dirty one
+                    removed = removed + 1
+                    local wid = open_window(p)
+                    if wid then rex.session.close_window{ window_id = wid } end
+                    tags[p] = nil
+                  else
+                    kept = kept + 1
+                  end
+                end
+                write_tags(tags_file, tags)
+                return { removed = removed, kept = kept }
+              else
+                local res = worktree_menu(choice)
+                if res ~= "back" then return res end
+              end
+            end
+          end
         end
+
+        if not has_modes then return end -- ".." from the only mode: nowhere further back
       end
     end,
   }

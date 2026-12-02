@@ -18,6 +18,10 @@ A [Rex](https://www.superlogical.com/rex) Lua script for Git worktrees.
   keep it, or cancel. A worktree with uncommitted changes asks again before a forced removal. The
   branch is kept. Tabs outside `~/.rex/worktrees`, and tabs with more panes, close as usual.
 
+Esc closes a prompt and cancels the whole action. To step back instead, pick the `..` row at the top
+of a list: it's in Explore's repo, tag and worktree lists, in each worktree's menu, tag and delete
+choices, and in New Worktree's session prompt (back to the name).
+
 ## Install
 
 Save `worktrees.lua` next to your `init.lua` (`~/.config/rex/`) and add:
