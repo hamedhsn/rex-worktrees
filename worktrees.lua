@@ -142,6 +142,59 @@ local function browse_for_repo(start)
   end
 end
 
+-- Branch name problems. Git keeps branches as files under refs/heads, so "test"
+-- can't exist beside "test/all-fixes". Returns a description of the problem, or
+-- nil and whether the branch already exists.
+local function branch_exists(dir, b)
+  return git_in(dir, "show-ref", "--verify", "--quiet", "refs/heads/" .. b) ~= nil
+end
+local function branch_problem(dir, n)
+  if git_in(dir, "check-ref-format", "--branch", n) == nil then
+    return "'" .. n .. "' isn't a valid branch name"
+  end
+  if branch_exists(dir, n) then return nil, true end
+  local nested = git_in(dir, "for-each-ref", "--count=1", "--format=%(refname:short)",
+    "refs/heads/" .. n .. "/")
+  if nested and nested ~= "" then
+    return "'" .. n .. "' conflicts with branch '" .. nested .. "'"
+  end
+  local acc = ""
+  for part in n:gmatch("[^/]+") do
+    acc = acc == "" and part or (acc .. "/" .. part)
+    if acc ~= n and branch_exists(dir, acc) then
+      return "'" .. n .. "' conflicts with branch '" .. acc .. "'"
+    end
+  end
+  return nil, false
+end
+
+-- The main checkout a worktree belongs to (git won't remove the worktree it's in).
+local function main_repo(dir)
+  local common = git_in(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+  if common == nil then error("can't find the main repo", 0) end
+  return (common:gsub("/%.git/?$", ""))
+end
+
+-- Remove a worktree folder; asks before forcing when it has changes.
+-- Returns true when it's gone.
+local function remove_worktree(path)
+  local main = main_repo(path)
+  local _, err = git_in(main, "worktree", "remove", path)
+  if err then
+    local force = rex.ui.pick{
+      title = "Worktree has changes or untracked files",
+      items = {
+        { id = "force",  title = "Force remove (discards changes)", icon = "gear" },
+        { id = "cancel", title = "Cancel, keep it",                 icon = "clock" },
+      },
+    }
+    if force ~= "force" then return false end
+    local _, err2 = git_in(main, "worktree", "remove", "--force", path)
+    if err2 then error(err2, 0) end
+  end
+  return true
+end
+
 function M.setup(opts)
   opts = opts or {}
   local keys = {
@@ -198,31 +251,7 @@ function M.setup(opts)
       if base == "" then error("detached HEAD: check out a branch first", 0) end
       local repo = top:match("([^/]+)$")
 
-      -- Git keeps branches as files under refs/heads, so "test" can't exist beside
-      -- "test/all-fixes". Returns a problem description, or nil and whether the
-      -- branch already exists.
-      local function branch_exists(b)
-        return git_in(repo_dir, "show-ref", "--verify", "--quiet", "refs/heads/" .. b) ~= nil
-      end
-      local function check(n)
-        if git_in(repo_dir, "check-ref-format", "--branch", n) == nil then
-          return "'" .. n .. "' isn't a valid branch name"
-        end
-        if branch_exists(n) then return nil, true end
-        local nested = git_in(repo_dir, "for-each-ref", "--count=1", "--format=%(refname:short)",
-          "refs/heads/" .. n .. "/")
-        if nested and nested ~= "" then
-          return "'" .. n .. "' conflicts with branch '" .. nested .. "'"
-        end
-        local prefix_part = ""
-        for part in n:gmatch("[^/]+") do
-          prefix_part = prefix_part == "" and part or (prefix_part .. "/" .. part)
-          if prefix_part ~= n and branch_exists(prefix_part) then
-            return "'" .. n .. "' conflicts with branch '" .. prefix_part .. "'"
-          end
-        end
-        return nil, false
-      end
+      local function check(n) return branch_problem(repo_dir, n) end
 
       -- Ask until the name is usable; a problem re-opens the prompt with the name
       -- kept, so nothing has to be retyped.
@@ -318,25 +347,7 @@ function M.setup(opts)
     if choice == nil then return false end
     if choice == "keep" then return true end
 
-    -- Run from the main checkout: git won't remove the worktree it's standing in.
-    local common = git_in(top, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    if common == nil then error("can't find the main repo", 0) end
-    local main = common:gsub("/%.git/?$", "")
-
-    local _, err = git_in(main, "worktree", "remove", top)
-    if err then
-      local force = rex.ui.pick{
-        title = "Worktree has changes or untracked files",
-        items = {
-          { id = "force",  title = "Force remove (discards changes)", icon = "gear" },
-          { id = "cancel", title = "Cancel, keep it open",            icon = "clock" },
-        },
-      }
-      if force ~= "force" then return false end
-      local _, err2 = git_in(main, "worktree", "remove", "--force", top)
-      if err2 then error(err2, 0) end
-    end
-    return true
+    return remove_worktree(top)
   end
 
   rex.action{
@@ -391,22 +402,96 @@ function M.setup(opts)
         if choice == nil then return end
         if choice ~= "__back__" then picked = choice; break end
       end
-      local name = picked:match("([^/]+)$")
+      local path = picked
+      local name = path:match("([^/]+)$")
+      local repo = path:match("([^/]+)/[^/]+$")
 
-      -- Jump to its tab if one is open in this session, else open one.
-      local view = rex.session.view{}
-      for _, w in ipairs(view and view.windows or {}) do
-        if w.label == name then
-          return rex.session.focus_window{ window_id = w.window_id }
+      -- The tab for this worktree in the current session, if one is open.
+      local function open_window()
+        local view = rex.session.view{}
+        for _, w in ipairs(view and view.windows or {}) do
+          if w.label == name then return w.window_id end
         end
       end
-      rex.session.new_window{
-        window_label = name,
-        layout = rex.layout.block{
-          flavor  = "com.superlogical.terminal.shell",
-          options = { cwd = picked },
+
+      local what = rex.ui.pick{
+        title = repo .. " / " .. name,
+        items = {
+          { id = "open",   title = "Open",    icon = "terminal" },
+          { id = "rename", title = "Rename…", icon = "tag" },
+          { id = "delete", title = "Delete…", icon = "gear" },
         },
       }
+      if what == nil then return end
+
+      if what == "open" then
+        -- Jump to its tab if one is open, else open one.
+        local wid = open_window()
+        if wid then return rex.session.focus_window{ window_id = wid } end
+        rex.session.new_window{
+          window_label = name,
+          layout = rex.layout.block{
+            flavor  = "com.superlogical.terminal.shell",
+            options = { cwd = path },
+          },
+        }
+
+      elseif what == "rename" then
+        local main = main_repo(path)
+        local branch = git_in(path, "branch", "--show-current")
+        local new, problem = nil, nil
+        while true do
+          new = rex.ui.input{
+            title   = problem and ("⚠ " .. problem .. ". Pick another name") or ("Rename " .. name),
+            value   = new or name,
+            confirm = "Rename",
+          }
+          if new == nil or new == "" or new == name then return end
+          problem = nil
+          if is_folder(prefix .. repo .. "/" .. new) then
+            problem = "'" .. new .. "' already exists in " .. repo
+          elseif branch == name then
+            -- The branch is renamed along with the folder, so its new name must be free.
+            local bp, exists = branch_problem(main, new)
+            problem = bp or (exists and ("branch '" .. new .. "' already exists") or nil)
+          end
+          if not problem then break end
+        end
+        local wid = open_window()
+        local newpath = prefix .. repo .. "/" .. new
+        if branch == name then
+          local _, err = git_in(path, "branch", "-m", name, new)
+          if err then error(err, 0) end
+        end
+        local _, err = git_in(main, "worktree", "move", path, newpath)
+        if err then
+          if branch == name then git_in(path, "branch", "-m", new, name) end -- undo
+          error(err, 0)
+        end
+        if wid then rex.session.set_window_label{ window_id = wid, label = new } end
+        return { path = newpath, branch = (branch == name) and new or branch }
+
+      elseif what == "delete" then
+        local branch = git_in(path, "branch", "--show-current")
+        local items = { { id = "folder", title = "Remove worktree folder", icon = "folder" } }
+        if branch and branch ~= "" then
+          items[#items + 1] = { id = "both", title = "Remove folder and delete branch '" .. branch .. "'", icon = "branch" }
+        end
+        items[#items + 1] = { id = "cancel", title = "Cancel", icon = "clock" }
+        local how = rex.ui.pick{ title = "Delete " .. repo .. " / " .. name, items = items }
+        if how == nil or how == "cancel" then return end
+
+        local main = main_repo(path)
+        if not remove_worktree(path) then return end
+        local wid = open_window()
+        local warn
+        if how == "both" then
+          local _, err = git_in(main, "branch", "-d", branch)
+          if err then warn = "folder removed, branch '" .. branch .. "' kept: " .. err end
+        end
+        if wid then rex.session.close_window{ window_id = wid } end
+        if warn then error(warn, 0) end
+      end
     end,
   }
 

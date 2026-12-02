@@ -9,7 +9,7 @@ A [Rex](https://www.superlogical.com/rex) Lua script for Git worktrees.
 - **Repos.** **rex-worktrees: New Worktree…** first asks
   which repo: one you've used before (newest first), or **Add repo…**, a folder browser: Return on a Git repo adds it, on any other folder opens it, `..` goes up, and typing a path jumps there. To forget a repo, delete its line from `~/.config/rex/worktree-repos.txt`.
 - **rex-worktrees: Explore Worktrees…** lists the repos that have worktrees under `~/.rex/worktrees`; pick a repo to see its worktrees
-  (branch, path, and a "changes" marker when dirty; `..` goes back). Pick a worktree to jump to its tab, or open a new tab in it.
+  (branch, path, and a "changes" marker when dirty; `..` goes back). Pick a worktree, then **Open** (jump to its tab, or open a new one), **Rename…** (renames the folder and its branch, and relabels an open tab) or **Delete…** (removes the folder, optionally the branch, and closes its tab). Dirty worktrees ask before a forced removal; the branch delete is `git branch -d`, so unmerged branches are kept.
 - **rex-worktrees: Close Pane** (`⌘W`) closes the focused pane. When it's the last pane of a
   worktree tab (so the tab would close), it asks first: remove the folder and close, close and
   keep it, or cancel. A worktree with uncommitted changes asks again before a forced removal. The
