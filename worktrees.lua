@@ -300,8 +300,19 @@ function M.setup(opts)
       end
 
       local top  = git("rev-parse", "--show-toplevel")
-      local base = git("branch", "--show-current")
-      if base == "" then error("detached HEAD: check out a branch first", 0) end
+      -- New branches start from the latest default branch (origin/main or origin/master),
+      -- whatever the repo currently has checked out.
+      local base
+      do
+        local ref = git_in(repo_dir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+        if ref then base = ref:gsub("^origin/", "") end
+        for _, b in ipairs({ "main", "master" }) do
+          if base == nil and git_in(repo_dir, "show-ref", "--verify", "--quiet", "refs/remotes/origin/" .. b) ~= nil then
+            base = b
+          end
+        end
+        if base == nil then error("can't find the default branch (no origin/main or origin/master)", 0) end
+      end
       local repo = top:match("([^/]+)$")
 
       local function check(n) return branch_problem(repo_dir, n) end
@@ -336,7 +347,7 @@ function M.setup(opts)
             local why
             name, why = rex.ui.input{
               title       = problem and ("⚠ " .. problem .. ". Pick another name")
-                                     or ("New worktree from " .. shorten(base, 10)),
+                                     or ("New worktree from latest " .. shorten(base, 10)),
               placeholder = "feature-name",
               value       = typed,
               confirm     = "Create worktree",
@@ -403,7 +414,12 @@ function M.setup(opts)
       if reuse then
         git("worktree", "add", path, name)
       else
-        git("worktree", "add", "-b", name, path, base)
+        local fetched = rex.exec({ "git", "-C", repo_dir, "fetch", "origin", base }, { timeout = 90 })
+        if fetched == nil or not fetched.ok then
+          error("couldn't fetch origin/" .. base .. ": " .. ((fetched and fetched.stderr or "no response"):gsub("%s+$", "")), 0)
+        end
+        -- --no-track: the new branch shouldn't push to or pull from main.
+        git("worktree", "add", "--no-track", "-b", name, path, "origin/" .. base)
       end
 
       if tag ~= "" then
