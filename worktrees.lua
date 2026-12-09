@@ -391,26 +391,45 @@ function M.setup(opts)
         end
       end
 
-      -- Optionally tag it (reuse a tag or make one); Esc cancels like the other prompts.
-      local tag = args.tag
-      if tag == nil then
-        local items = { { id = "__none__", title = "No other tag", icon = "clock" } }
-        for _, tc in ipairs(tag_counts(read_tags(tags_file))) do
-          items[#items + 1] = { id = tc.tag, title = tc.tag, icon = "tag",
-            subtitle = tc.count .. (tc.count == 1 and " worktree" or " worktrees") }
-        end
-        items[#items + 1] = { id = "__new__", title = "New tag…", icon = "plus" }
-        tag = rex.ui.pick{ title = "Add another tag to " .. name .. "?", items = items }
-        if tag == nil then return end
-        if tag == "__none__" then
-          tag = ""
-        elseif tag == "__new__" then
-          tag = rex.ui.input{ title = "New tag", placeholder = "letters, digits, - _ .", confirm = "Add tag" }
-          if tag == nil then return end
-        end
+      -- Tags: the session's name is ticked by default; tick any others, or "New tag…".
+      -- Esc cancels like the other prompts.
+      local function valid_tag(t)
+        if t:find("[^%w_.%-]") then error("tags can use letters, digits, - _ . only", 0) end
+        return t
       end
-      if tag ~= "" and tag:find("[^%w_.%-]") then
-        error("tags can use letters, digits, - _ . only", 0)
+      local session_tag = ((labels[session_id] or ""):gsub("[^%w_.%-]+", "-"):gsub("^%-+", ""):gsub("%-+$", ""))
+      local chosen = {}
+      if args.tag ~= nil or args.name then
+        -- Scripted run (no prompts): the session tag plus the optional tag= argument.
+        if session_tag ~= "" then chosen[#chosen + 1] = session_tag end
+        if args.tag and args.tag ~= "" then chosen[#chosen + 1] = valid_tag(args.tag) end
+      else
+        local items = {}
+        if session_tag ~= "" then
+          items[#items + 1] = { id = session_tag, title = session_tag, icon = "tag",
+            subtitle = "this session", selected = true }
+        end
+        for _, tc in ipairs(tag_counts(read_tags(tags_file))) do
+          if tc.tag ~= session_tag then
+            items[#items + 1] = { id = tc.tag, title = tc.tag, icon = "tag",
+              subtitle = tc.count .. (tc.count == 1 and " worktree" or " worktrees") }
+          end
+        end
+        items[#items + 1] = { id = "__new__", title = "New tag…", icon = "plus", subtitle = "tick to type a new tag" }
+        local picked = rex.ui.pick{
+          title = "Tags for " .. name, placeholder = "Filter tags",
+          multiple = true, confirm = "Create worktree", items = items,
+        }
+        if picked == nil then return end
+        for _, t in ipairs(picked) do
+          if t == "__new__" then
+            local typed = rex.ui.input{ title = "New tag", placeholder = "letters, digits, - _ .", confirm = "Add tag" }
+            if typed == nil then return end
+            if typed ~= "" then chosen[#chosen + 1] = valid_tag(typed) end
+          else
+            chosen[#chosen + 1] = t
+          end
+        end
       end
 
       local path = prefix .. repo .. "/" .. name
@@ -437,15 +456,10 @@ function M.setup(opts)
         git("worktree", "add", "--no-track", "-b", name, path, "origin/" .. base)
       end
 
-      -- Every new worktree is tagged with the session it was created in, plus the tag above.
-      local to_add = {}
-      local session_tag = ((labels[session_id] or ""):gsub("[^%w_.%-]+", "-"):gsub("^%-+", ""):gsub("%-+$", ""))
-      if session_tag ~= "" then to_add[#to_add + 1] = session_tag end
-      if tag ~= "" then to_add[#to_add + 1] = tag end
-      if #to_add > 0 then
+      if #chosen > 0 then
         local map = read_tags(tags_file)
         map[path] = map[path] or {}
-        for _, t in ipairs(to_add) do
+        for _, t in ipairs(chosen) do
           if not has(map[path], t) then map[path][#map[path] + 1] = t end
         end
         write_tags(tags_file, map)
