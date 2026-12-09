@@ -325,9 +325,10 @@ function M.setup(opts)
         labels[s.session_id] = s.label
         if s.session_id == ctx.session_id then
           current_label = s.label or current_label
-        else
-          items[#items + 1] = { id = s.session_id, title = s.label or s.session_id, icon = "terminal" }
         end
+        -- Every session is listed, the current one marked, so none seems to be missing.
+        items[#items + 1] = { id = s.session_id, title = s.label or s.session_id, icon = "terminal",
+          subtitle = s.session_id == ctx.session_id and "current" or nil }
       end
       if not args.name then
         table.insert(items, 1, { id = "__back__", title = "←", subtitle = "go back to change the worktree name" })
