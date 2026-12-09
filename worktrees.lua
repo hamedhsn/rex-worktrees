@@ -416,7 +416,19 @@ function M.setup(opts)
       else
         local fetched = rex.exec({ "git", "-C", repo_dir, "fetch", "origin", base }, { timeout = 90 })
         if fetched == nil or not fetched.ok then
-          error("couldn't fetch origin/" .. base .. ": " .. ((fetched and fetched.stderr or "no response"):gsub("%s+$", "")), 0)
+          -- Don't fail: warn, then branch from the origin/<base> we already have.
+          local reason = ((fetched and fetched.stderr or "no response"):gsub("%s+$", ""))
+          if git_in(repo_dir, "rev-parse", "--verify", "--quiet", "origin/" .. base) == nil then
+            error("couldn't fetch origin/" .. base .. " and there's no local copy: " .. reason, 0)
+          end
+          local go = rex.ui.pick{
+            title = "⚠ Couldn't fetch origin/" .. base .. " - it may be behind",
+            items = {
+              { id = "go",     title = "Create from the existing origin/" .. base, subtitle = reason:match("[^\n]+") or reason, icon = "branch" },
+              { id = "cancel", title = "Cancel", icon = "clock" },
+            },
+          }
+          if go ~= "go" then return end
         end
         -- --no-track: the new branch shouldn't push to or pull from main.
         git("worktree", "add", "--no-track", "-b", name, path, "origin/" .. base)
