@@ -395,9 +395,9 @@ function M.setup(opts)
       -- Esc cancels like the other prompts.
       local function valid_tag(t)
         if t:find("[^%w_.%-]") then error("tags can use letters, digits, - _ . only", 0) end
-        return t
+        return t:lower() -- tags are lowercase, so "Kong" and "kong" are one tag
       end
-      local session_tag = ((labels[session_id] or ""):gsub("[^%w_.%-]+", "-"):gsub("^%-+", ""):gsub("%-+$", ""))
+      local session_tag = ((labels[session_id] or ""):lower():gsub("[^%w_.%-]+", "-"):gsub("^%-+", ""):gsub("%-+$", ""))
       local chosen = {}
       if args.tag ~= nil or args.name then
         -- Scripted run (no prompts): the session tag plus the optional tag= argument.
@@ -532,6 +532,7 @@ function M.setup(opts)
         tag = rex.ui.input{ title = "New tag for " .. name, placeholder = "letters, digits, - _ .", confirm = "Add tag" }
         if tag == nil or tag == "" then return end
         if tag:find("[^%w_.%-]") then error("tags can use letters, digits, - _ . only", 0) end
+        tag = tag:lower() -- tags are lowercase, so "Kong" and "kong" are one tag
       end
 
       local list, kept = tags[path] or {}, {}
