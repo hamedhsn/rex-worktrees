@@ -404,30 +404,45 @@ function M.setup(opts)
         if session_tag ~= "" then chosen[#chosen + 1] = session_tag end
         if args.tag and args.tag ~= "" then chosen[#chosen + 1] = valid_tag(args.tag) end
       else
-        local items = {}
-        if session_tag ~= "" then
-          items[#items + 1] = { id = session_tag, title = session_tag, icon = "tag",
-            subtitle = "this session", selected = true }
-        end
-        for _, tc in ipairs(tag_counts(read_tags(tags_file))) do
-          if tc.tag ~= session_tag then
-            items[#items + 1] = { id = tc.tag, title = tc.tag, icon = "tag",
-              subtitle = tc.count .. (tc.count == 1 and " worktree" or " worktrees") }
-          end
-        end
-        items[#items + 1] = { id = "__new__", title = "New tag…", icon = "plus", subtitle = "tick to type a new tag" }
-        local picked = rex.ui.pick{
-          title = "Tags for " .. name, placeholder = "Filter tags",
-          multiple = true, confirm = "Create worktree", items = items,
+        -- Return on the first row creates the worktree with just the session tag;
+        -- "Edit tags…" opens the multi-select below.
+        local go = rex.ui.pick{
+          title = "Create " .. name,
+          items = {
+            { id = "create", title = "Create worktree",
+              subtitle = session_tag ~= "" and ("tag: " .. session_tag) or "no tags", icon = "plus" },
+            { id = "edit", title = "Edit tags…", icon = "tag" },
+          },
         }
-        if picked == nil then return end
-        for _, t in ipairs(picked) do
-          if t == "__new__" then
-            local typed = rex.ui.input{ title = "New tag", placeholder = "letters, digits, - _ .", confirm = "Add tag" }
-            if typed == nil then return end
-            if typed ~= "" then chosen[#chosen + 1] = valid_tag(typed) end
-          else
-            chosen[#chosen + 1] = t
+        if go == nil then return end
+        if go == "create" then
+          if session_tag ~= "" then chosen[#chosen + 1] = session_tag end
+        else
+          local items = {}
+          if session_tag ~= "" then
+            items[#items + 1] = { id = session_tag, title = session_tag, icon = "tag",
+              subtitle = "this session", selected = true }
+          end
+          for _, tc in ipairs(tag_counts(read_tags(tags_file))) do
+            if tc.tag ~= session_tag then
+              items[#items + 1] = { id = tc.tag, title = tc.tag, icon = "tag",
+                subtitle = tc.count .. (tc.count == 1 and " worktree" or " worktrees") }
+            end
+          end
+          items[#items + 1] = { id = "__new__", title = "New tag…", icon = "plus", subtitle = "tick to type a new tag" }
+          local picked = rex.ui.pick{
+            title = "Tags for " .. name, placeholder = "Filter tags",
+            multiple = true, confirm = "Create worktree", items = items,
+          }
+          if picked == nil then return end
+          for _, t in ipairs(picked) do
+            if t == "__new__" then
+              local typed = rex.ui.input{ title = "New tag", placeholder = "letters, digits, - _ .", confirm = "Add tag" }
+              if typed == nil then return end
+              if typed ~= "" then chosen[#chosen + 1] = valid_tag(typed) end
+            else
+              chosen[#chosen + 1] = t
+            end
           end
         end
       end
