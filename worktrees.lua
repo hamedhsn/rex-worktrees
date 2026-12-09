@@ -320,7 +320,9 @@ function M.setup(opts)
       -- Which session gets the tab: Skip (the default) uses the current one, or pick another.
       local listed = rex.call("session.list", {})
       local items, current_label = {}, "current session"
+      local labels = {} -- session id -> label, for the automatic session tag
       for _, s in ipairs(listed and listed.sessions or {}) do
+        labels[s.session_id] = s.label
         if s.session_id == ctx.session_id then
           current_label = s.label or current_label
         else
@@ -391,13 +393,13 @@ function M.setup(opts)
       -- Optionally tag it (reuse a tag or make one); Esc cancels like the other prompts.
       local tag = args.tag
       if tag == nil then
-        local items = { { id = "__none__", title = "No tag", icon = "clock" } }
+        local items = { { id = "__none__", title = "No other tag", icon = "clock" } }
         for _, tc in ipairs(tag_counts(read_tags(tags_file))) do
           items[#items + 1] = { id = tc.tag, title = tc.tag, icon = "tag",
             subtitle = tc.count .. (tc.count == 1 and " worktree" or " worktrees") }
         end
         items[#items + 1] = { id = "__new__", title = "New tag…", icon = "plus" }
-        tag = rex.ui.pick{ title = "Tag " .. name .. "?", items = items }
+        tag = rex.ui.pick{ title = "Add another tag to " .. name .. "?", items = items }
         if tag == nil then return end
         if tag == "__none__" then
           tag = ""
@@ -434,10 +436,17 @@ function M.setup(opts)
         git("worktree", "add", "--no-track", "-b", name, path, "origin/" .. base)
       end
 
-      if tag ~= "" then
+      -- Every new worktree is tagged with the session it was created in, plus the tag above.
+      local to_add = {}
+      local session_tag = ((labels[session_id] or ""):gsub("[^%w_.%-]+", "-"):gsub("^%-+", ""):gsub("%-+$", ""))
+      if session_tag ~= "" then to_add[#to_add + 1] = session_tag end
+      if tag ~= "" then to_add[#to_add + 1] = tag end
+      if #to_add > 0 then
         local map = read_tags(tags_file)
         map[path] = map[path] or {}
-        if not has(map[path], tag) then map[path][#map[path] + 1] = tag end
+        for _, t in ipairs(to_add) do
+          if not has(map[path], t) then map[path][#map[path] + 1] = t end
+        end
         write_tags(tags_file, map)
       end
 
